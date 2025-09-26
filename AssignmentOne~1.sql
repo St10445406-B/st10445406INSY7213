@@ -104,29 +104,104 @@ JOIN vehicle v ON dd.vin_number = v.vin_number
 WHERE v.mileage < 80000;
 
 -- Question 5
+-- Step 1: Create the view
+CREATE OR REPLACE VIEW staff_delivery_count AS
+SELECT s.staff_id,
+       s.first_name,
+       s.surname,
+       COUNT(di.delivery_item_id) AS total_deliveries
+FROM staff s
+JOIN delivery_item di 
+     ON s.staff_id = di.staff_id
+GROUP BY s.staff_id, s.first_name, s.surname;
+
+
+-- Step 2: Use the view
 SET SERVEROUTPUT ON;
 
 DECLARE
+    v_id      staff.staff_id%TYPE;
+    v_name    staff.first_name%TYPE;
+    v_surname staff.surname%TYPE;
+    v_total   NUMBER;
+BEGIN
+    -- Choose the staff member with the highest count
+    SELECT staff_id, first_name, surname, total_deliveries
+    INTO v_id, v_name, v_surname, v_total
+    FROM (
+        SELECT * 
+        FROM staff_delivery_count
+        ORDER BY total_deliveries DESC
+    )
+    WHERE ROWNUM = 1;
+
+    -- Output of the code is here
+    DBMS_OUTPUT.PUT_LINE('Top staff member by deliveries:');
+    DBMS_OUTPUT.PUT_LINE('ID: ' || v_id);
+    DBMS_OUTPUT.PUT_LINE('Name: ' || v_name || ' ' || v_surname);
+    DBMS_OUTPUT.PUT_LINE('Deliveries handled: ' || v_total);
+END;
+/
+--Question 5.1 using cursor
+SET SERVEROUTPUT ON;
+
+DECLARE
+    CURSOR c_top_staff IS
+        SELECT s.staff_id, s.first_name, s.surname, COUNT(di.delivery_item_id) AS deliveries
+        FROM staff s
+        JOIN delivery_item di ON s.staff_id = di.staff_id
+        GROUP BY s.staff_id, s.first_name, s.surname
+        ORDER BY COUNT(di.delivery_item_id) DESC;
+
     v_staff_id   staff.staff_id%TYPE;
     v_first      staff.first_name%TYPE;
     v_surname    staff.surname%TYPE;
     v_count      NUMBER;
 BEGIN
-    SELECT * INTO v_staff_id, v_first, v_surname, v_count
-    FROM (
-        SELECT s.staff_id, s.first_name, s.surname, COUNT(di.delivery_item_id) AS deliveries
-        FROM staff s
-        JOIN delivery_item di ON s.staff_id = di.staff_id
-        GROUP BY s.staff_id, s.first_name, s.surname
-        ORDER BY COUNT(di.delivery_item_id) DESC
-    )
-    WHERE ROWNUM = 1;
+    OPEN c_top_staff;
+    FETCH c_top_staff INTO v_staff_id, v_first, v_surname, v_count;
 
     DBMS_OUTPUT.PUT_LINE('Staff member with most deliveries:');
     DBMS_OUTPUT.PUT_LINE(v_first || ' ' || v_surname || 
                          ' (ID: ' || v_staff_id || 
                          ') processed ' || v_count || ' deliveries.');
+
+    CLOSE c_top_staff;
+END;
+/
+-- Question 6
+-- implicit cursor
+DECLARE
+    v_count NUMBER;
+BEGIN
+    SELECT COUNT(*) INTO v_count FROM vehicle WHERE mileage < 70000;
+    IF SQL%FOUND THEN
+        DBMS_OUTPUT.PUT_LINE('Vehicles found: ' || v_count);
+    END IF;
+END;
+/
+-- explicit cursor
+DECLARE
+    CURSOR c_driver IS 
+        SELECT first_name, surname FROM driver;
+    v_fname driver.first_name%TYPE;
+    v_sname driver.surname%TYPE;
+BEGIN
+    OPEN c_driver;
+    LOOP
+        FETCH c_driver INTO v_fname, v_sname;
+        EXIT WHEN c_driver%NOTFOUND;
+        DBMS_OUTPUT.PUT_LINE('Driver: ' || v_fname || ' ' || v_sname);
+    END LOOP;
+    CLOSE c_driver;
 END;
 /
 
+
+CREATE SEQUENCE bill_s
+START WITH 1000
+INCREMENT BY 1;
+
+INSERT INTO bill (bill_id, customer_id, staff_id, bill_date)
+VALUES (bill_s.NEXTVAL, 11011, 51011, SYSDATE);
 
